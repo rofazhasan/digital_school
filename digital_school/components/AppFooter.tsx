@@ -147,14 +147,6 @@ export function AppFooter() {
                             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
                             <span className="text-[10px] uppercase font-bold tracking-widest text-muted-foreground/70">System Operational</span>
                         </div>
-                        <a
-                            href="https://www.netlify.com"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs font-medium text-muted-foreground hover:text-primary transition-colors underline underline-offset-4 decoration-primary/30"
-                        >
-                            This site is powered by Netlify
-                        </a>
                     </div>
 
                     <div className="flex items-center gap-4">
