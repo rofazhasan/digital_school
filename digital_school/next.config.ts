@@ -55,7 +55,7 @@ const nextConfig: NextConfig = {
   },
   // Ensure proper client-side navigation
   trailingSlash: false,
-  // Disable image optimization for Netlify/Azure if needed
+  // Keep unoptimized images for external/uploaded assets
   images: {
     unoptimized: true,
   },
