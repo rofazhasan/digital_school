@@ -6,7 +6,8 @@
 
 **Production-grade Academic LMS, Online & Offline Exam Engine, and High-Precision Optical Mark Recognition (OMR) + Blind-Grading CQ Platform — built for schools, coaching centers, and university admission batches.**
 
-[![Live Platform](https://img.shields.io/badge/Live-rofazacademy.dev-0078D4?style=for-the-badge&logo=microsoftazure&logoColor=white)](https://rofazacademy.dev)
+[![Live Platform](https://img.shields.io/badge/Live-rofazacademy.dev-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](https://rofazacademy.dev)
+[![Powered by Netlify](https://img.shields.io/badge/Powered%20by-Netlify-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](https://www.netlify.com)
 [![Next.js](https://img.shields.io/badge/Next.js-15.3-black?style=for-the-badge&logo=next.js)](https://nextjs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Prisma](https://img.shields.io/badge/Prisma-6.10-2D3748?style=for-the-badge&logo=prisma)](https://www.prisma.io)

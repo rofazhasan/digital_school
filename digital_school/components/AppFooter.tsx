@@ -50,7 +50,7 @@ export function AppFooter() {
     const logo = settings?.logoUrl || "/logo.png";
 
     return (
-        <footer className="relative border-t bg-white/80 dark:bg-gray-950/80 backdrop-blur-md mt-auto overflow-hidden">
+        <footer className="no-print relative border-t bg-white/80 dark:bg-gray-950/80 backdrop-blur-md mt-auto overflow-hidden">
             {/* Background Decorations */}
             <div className="absolute inset-0 bg-gradient-to-b from-transparent to-gray-50/50 dark:to-gray-900/50 pointer-events-none" />
             <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
@@ -147,6 +147,14 @@ export function AppFooter() {
                             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
                             <span className="text-[10px] uppercase font-bold tracking-widest text-muted-foreground/70">System Operational</span>
                         </div>
+                        <a
+                            href="https://www.netlify.com"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-medium text-muted-foreground hover:text-primary transition-colors underline underline-offset-4 decoration-primary/30"
+                        >
+                            This site is powered by Netlify
+                        </a>
                     </div>
 
                     <div className="flex items-center gap-4">
