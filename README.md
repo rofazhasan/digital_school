@@ -14,7 +14,7 @@
 [![PostgreSQL](https://img.shields.io/badge/Neon_PostgreSQL-Pooler-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Capacitor](https://img.shields.io/badge/Android-Capacitor_8-119EFF?style=for-the-badge&logo=capacitor&logoColor=white)](https://capacitorjs.com)
-[![License](https://img.shields.io/badge/License-ISC-f97316?style=for-the-badge)](#-license)
+[![License](https://img.shields.io/badge/License-MIT-f97316?style=for-the-badge)](#-license)
 
 [Key Capabilities](#-key-capabilities) • [Architecture](#-system-architecture) • [OMR & CQ Engine](#-omr--blind-grading-cq-engine) • [Quick Start](#-quick-start) • [Security](#-security--scalability) • [Deployment](#-deployment)
 
@@ -227,7 +227,7 @@ Run from `digital_school/digital_school`:
 
 ## 📝 License
 
-Licensed under the **ISC License** — Copyright © 2024–2026 **Md. Rofaz Hasan Rafiu**.
+Licensed under the **MIT License** — Copyright © 2024–2026 **Md. Rofaz Hasan Rafiu**.
 
 ---
 
