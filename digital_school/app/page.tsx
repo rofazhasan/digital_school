@@ -100,7 +100,7 @@ const HeroSection = () => {
                 onMouseMove={handleMouseMove}
                 className="group relative z-10 flex flex-col items-center glass-card rounded-3xl p-8 md:p-12 border border-border/20"
                 variants={containerVariants(0.15)}
-                initial="initial"
+                initial={false}
                 animate="animate"
             >
                 <motion.div
