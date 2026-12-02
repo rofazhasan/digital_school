@@ -35,23 +35,25 @@ export function StudentCornerWidget({ studentProfileId }: StudentCornerWidgetPro
       localStorage.removeItem('sc_widget_cached_v2');
     } catch {}
 
-    // 1. Instantly restore from localStorage ONLY if strictly keyed to this studentProfileId
-    if (studentProfileId) {
-      try {
-        const cacheKey = `sc_widget_cached_${studentProfileId}`;
-        const cached = localStorage.getItem(cacheKey);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (parsed?.profileId === studentProfileId && parsed?.arena) {
-            setArenaData(parsed.arena);
-            setStreak(parsed.streak || 0);
-            if (parsed.hijriDate) setHijriDate(parsed.hijriDate);
-          }
-        }
-      } catch {}
-    } else {
+    // Wait until real studentProfileId is loaded (avoid firing duplicate action with fallback "sp-initial")
+    if (!studentProfileId || studentProfileId === 'sp-initial') {
       setArenaData(null);
+      return;
     }
+
+    // 1. Instantly restore from localStorage ONLY if strictly keyed to this studentProfileId
+    try {
+      const cacheKey = `sc_widget_cached_${studentProfileId}`;
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed?.profileId === studentProfileId && parsed?.arena) {
+          setArenaData(parsed.arena);
+          setStreak(parsed.streak || 0);
+          if (parsed.hijriDate) setHijriDate(parsed.hijriDate);
+        }
+      }
+    } catch {}
 
     // 2. Refresh silently in background without blocking UI
     let isMounted = true;

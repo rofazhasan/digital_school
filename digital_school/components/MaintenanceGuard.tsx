@@ -1,27 +1,27 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-
-interface User {
-    role: string;
-}
 
 export default function MaintenanceGuard({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const pathname = usePathname();
-    const [isMaintenance, setIsMaintenance] = useState(false);
-    const [checking, setChecking] = useState(false);
+    const lastCheckedAt = useRef(0);
+    const inFlight = useRef(false);
 
     useEffect(() => {
         // Skip check on maintenance page itself or login
         if (pathname === '/maintenance' || pathname === '/login') return;
 
-        const checkStatus = async () => {
-            if (document.hidden) return;
+        const checkStatus = async (force = false) => {
+            if (document.hidden || inFlight.current) return;
+            const now = Date.now();
+            if (!force && now - lastCheckedAt.current < 60000) return;
+
+            inFlight.current = true;
             try {
-                setChecking(true);
-                const maintenanceRes = await fetch('/api/maintenance', { next: { revalidate: 60 } });
+                const maintenanceRes = await fetch('/api/maintenance');
+                lastCheckedAt.current = Date.now();
 
                 if (maintenanceRes.ok) {
                     const maintenanceData = await maintenanceRes.json();
@@ -53,26 +53,30 @@ export default function MaintenanceGuard({ children }: { children: React.ReactNo
             } catch (error) {
                 console.error('Maintenance check failed', error);
             } finally {
-                setChecking(false);
+                inFlight.current = false;
             }
         };
 
         const handleVisibilityChange = () => {
             if (!document.hidden) {
-                checkStatus();
+                checkStatus(false);
             }
         };
 
-        // Check on mount and periodically
-        checkStatus();
+        // Defer slightly so critical route data requests aren't contended on mount
+        const initialTimer = setTimeout(() => {
+            checkStatus(false);
+        }, 400);
+
         document.addEventListener('visibilitychange', handleVisibilityChange);
         const interval = setInterval(() => {
             if (!document.hidden) {
-                checkStatus();
+                checkStatus(true);
             }
         }, 180000); // Check every 3 minutes while tab is active
 
         return () => {
+            clearTimeout(initialTimer);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             clearInterval(interval);
         };

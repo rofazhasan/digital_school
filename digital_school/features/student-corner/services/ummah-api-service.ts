@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache';
 import {
   QuranReflection,
   HadithReflection,
@@ -58,7 +59,7 @@ let cachedHijri: { data: HijriDateInfo; expiresAt: number } | null = null;
  */
 async function fetchUmmahApi<T>(endpoint: string, revalidateSeconds = 3600): Promise<T | null> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 1200); // 1.2s timeout
+  const timeoutId = setTimeout(() => controller.abort(), 700); // Fast 700ms timeout with instant local fallback
 
   try {
     const res = await fetch(`${UMMAH_API_BASE}${endpoint}`, {
@@ -338,25 +339,29 @@ export async function getLivePrayerTimes(lat = 23.8103, lng = 90.4125): Promise<
 }
 
 /**
- * Composite function fetching the complete daily spiritual package concurrently
+ * Composite function fetching the complete daily spiritual package concurrently (cached for 1 hour per day)
  */
-export async function getFullSpiritualPackage(dayOfYear: number) {
-  const [quranRes, hadithRes, hijriRes, asmaRes, duaRes, prayerRes] = await Promise.allSettled([
-    getLiveQuranReflection(dayOfYear),
-    getLiveHadithReflection(dayOfYear),
-    getLiveHijriDate(),
-    getLiveAsmaUlHusna(),
-    getLiveRandomDua(),
-    getLivePrayerTimes(),
-  ]);
+export const getFullSpiritualPackage = unstable_cache(
+  async (dayOfYear: number) => {
+    const [quranRes, hadithRes, hijriRes, asmaRes, duaRes, prayerRes] = await Promise.allSettled([
+      getLiveQuranReflection(dayOfYear),
+      getLiveHadithReflection(dayOfYear),
+      getLiveHijriDate(),
+      getLiveAsmaUlHusna(),
+      getLiveRandomDua(),
+      getLivePrayerTimes(),
+    ]);
 
-  return {
-    quran: quranRes.status === 'fulfilled' ? quranRes.value : getQuranReflectionForDay(dayOfYear),
-    hadith: hadithRes.status === 'fulfilled' ? hadithRes.value : getHadithReflectionForDay(dayOfYear),
-    hijriDate: hijriRes.status === 'fulfilled' ? hijriRes.value : null,
-    asmaUlHusna: asmaRes.status === 'fulfilled' ? asmaRes.value : [],
-    dua: duaRes.status === 'fulfilled' ? duaRes.value : null,
-    prayerTimes: prayerRes.status === 'fulfilled' ? prayerRes.value : null,
-    source: 'UmmahAPI (সদকায়ে জারিয়া) & Local Hybrid Sync',
-  };
-}
+    return {
+      quran: quranRes.status === 'fulfilled' ? quranRes.value : getQuranReflectionForDay(dayOfYear),
+      hadith: hadithRes.status === 'fulfilled' ? hadithRes.value : getHadithReflectionForDay(dayOfYear),
+      hijriDate: hijriRes.status === 'fulfilled' ? hijriRes.value : null,
+      asmaUlHusna: asmaRes.status === 'fulfilled' ? asmaRes.value : [],
+      dua: duaRes.status === 'fulfilled' ? duaRes.value : null,
+      prayerTimes: prayerRes.status === 'fulfilled' ? prayerRes.value : null,
+      source: 'UmmahAPI (সদকায়ে জারিয়া) & Local Hybrid Sync',
+    };
+  },
+  ['spiritual-package-daily'],
+  { revalidate: 3600 }
+);

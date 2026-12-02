@@ -96,6 +96,11 @@ export function DashboardSidebar({
                 {items.map((item) => (
                     <button
                         key={item.id}
+                        onMouseEnter={() => {
+                            if (item.href.startsWith('/') && item.href !== '#') {
+                                router.prefetch(item.href);
+                            }
+                        }}
                         onClick={() => {
                             if (item.href.startsWith('/') && item.href !== '#') {
                                 router.push(item.href);

@@ -22,11 +22,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Get database client with automatic initialization
-    const prismadb = await getDatabaseClient();
-
     // If ?all=true and admin/super_user, return all users
     if (all && (authData.user.role === 'ADMIN' || authData.user.role === 'SUPER_USER')) {
+      const prismadb = await getDatabaseClient();
       try {
         console.log('[API_USER] Fetching all users for', authData.user.role);
         const users = await (prismadb.user as any).findMany({

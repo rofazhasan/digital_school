@@ -234,6 +234,7 @@ export async function GET(request: Request) {
             'X-Page': String(page),
             'X-Limit': String(limit),
             'X-Has-More': String(skip + questions.length < total),
+            'Cache-Control': 'private, max-age=15, stale-while-revalidate=60',
         };
 
         if (searchParams.get('paginated') === 'true') {

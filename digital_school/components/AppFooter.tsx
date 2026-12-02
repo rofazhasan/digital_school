@@ -24,8 +24,14 @@ export function AppFooter() {
     const { theme, setTheme } = useTheme();
     const [mounted, setMounted] = useState(false);
 
+    // Hide Footer on Dashboard routes to prevent "Double Footer" issue
+    // Also hide on online exam page for immersive experience
+    const hideOnRoutes = ['/teacher', '/admin', '/student', '/exams/online'];
+    const shouldHide = hideOnRoutes.some(route => pathname?.startsWith(route));
+
     useEffect(() => {
         setMounted(true);
+        if (shouldHide || settings) return;
         fetch('/api/settings')
             .then(res => res.json())
             .then(data => {
@@ -34,12 +40,9 @@ export function AppFooter() {
                 }
             })
             .catch(console.error);
-    }, []);
+    }, [shouldHide, settings]);
 
-    // Hide Footer on Dashboard routes to prevent "Double Footer" issue
-    // Also hide on online exam page for immersive experience
-    const hideOnRoutes = ['/teacher', '/admin', '/student', '/exams/online'];
-    if (hideOnRoutes.some(route => pathname?.startsWith(route))) {
+    if (shouldHide) {
         return null;
     }
 

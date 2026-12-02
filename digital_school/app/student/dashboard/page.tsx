@@ -310,17 +310,38 @@ export default function StudentDashboardPage() {
     }
   }, [router]);
 
-  // Client-side Mount
+  // Client-side Mount with instant scoped cache hydration
   useEffect(() => {
     setMounted(true);
     purgeLegacyCache();
-    fetchDashboardData(false);
+    let hasCachedSnapshot = false;
+    try {
+      const activeUid = localStorage.getItem('ds_active_uid') || undefined;
+      if (activeUid) {
+        const cached = getCachedData(activeUid);
+        if (cached?.user) {
+          setUser(cached.user);
+          if (Array.isArray(cached.exams)) setExams(cached.exams);
+          if (Array.isArray(cached.results)) setResults(cached.results);
+          if (Array.isArray(cached.submissions)) setExamSubmissions(cached.submissions);
+          if (cached.attendance) setAttendance(cached.attendance);
+          if (cached.analytics) setAnalytics(cached.analytics);
+          if (Array.isArray(cached.notices)) setNotices(cached.notices);
+          if (typeof cached.unreadNoticeCount === 'number') setUnreadNoticeCount(cached.unreadNoticeCount);
+          if (cached.instituteSettings) setInstituteSettings(cached.instituteSettings);
+          setLoading(false);
+          hasCachedSnapshot = true;
+        }
+      }
+    } catch {}
+    fetchDashboardData(hasCachedSnapshot);
   }, [fetchDashboardData]);
 
   const handleLogout = async () => {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
       purgeLegacyCache();
+      try { localStorage.removeItem('ds_active_uid'); } catch {}
       const userCacheKey = getDashboardCacheKey(user?.id);
       if (userCacheKey) {
         localStorage.removeItem(userCacheKey);
@@ -591,12 +612,6 @@ export default function StudentDashboardPage() {
   const instituteName = instituteSettings?.instituteName || "Rofaz Academy";
   const instituteLogo = instituteSettings?.logoUrl || "/logo.png";
 
-  if (!mounted) {
-    return (
-      <div className="min-h-screen bg-slate-950" />
-    );
-  }
-
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-foreground transition-colors duration-300">
       <AnimatePresence>
@@ -642,6 +657,9 @@ export default function StudentDashboardPage() {
                 ].map((item: any) => (
                   <button
                     key={item.id}
+                    onMouseEnter={() => {
+                      if (item.href) router.prefetch(item.href);
+                    }}
                     onClick={() => {
                       triggerHaptic(ImpactStyle.Light);
                       if (item.action) {

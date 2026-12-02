@@ -136,14 +136,6 @@ export async function GET(req: NextRequest) {
           }
         }
       },
-      examSubmissions: {
-        select: {
-          id: true,
-          status: true,
-          evaluatedAt: true,
-          evaluatorNotes: true
-        }
-      },
       _count: {
         select: {
           examStudentMaps: true,
@@ -176,20 +168,67 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    // Aggregate submission counts in PostgreSQL directly via type-safe groupBy instead of transferring all rows
+    const examIds = rawExams.map((e: any) => e.id);
+    const submissionStatsMap = new Map<string, { total: number; submitted: number; evaluated: number; inProgress: number }>();
+    if (examIds.length > 0) {
+      const [totalByExam, submittedByExam, evaluatedByExam, inProgressByExam] = await Promise.all([
+        prisma.examSubmission.groupBy({
+          by: ['examId'],
+          where: { examId: { in: examIds } },
+          _count: { _all: true },
+        }),
+        prisma.examSubmission.groupBy({
+          by: ['examId'],
+          where: {
+            examId: { in: examIds },
+            OR: [{ status: 'SUBMITTED' }, { evaluatedAt: { not: null } }],
+          },
+          _count: { _all: true },
+        }),
+        prisma.examSubmission.groupBy({
+          by: ['examId'],
+          where: { examId: { in: examIds }, evaluatedAt: { not: null } },
+          _count: { _all: true },
+        }),
+        prisma.examSubmission.groupBy({
+          by: ['examId'],
+          where: {
+            examId: { in: examIds },
+            evaluatedAt: null,
+            AND: [{ evaluatorNotes: { not: null } }, { evaluatorNotes: { not: '' } }],
+          },
+          _count: { _all: true },
+        }),
+      ]);
+
+      const ensure = (id: string) => {
+        let entry = submissionStatsMap.get(id);
+        if (!entry) {
+          entry = { total: 0, submitted: 0, evaluated: 0, inProgress: 0 };
+          submissionStatsMap.set(id, entry);
+        }
+        return entry;
+      };
+      totalByExam.forEach((r) => { ensure(r.examId).total = r._count._all; });
+      submittedByExam.forEach((r) => { ensure(r.examId).submitted = r._count._all; });
+      evaluatedByExam.forEach((r) => { ensure(r.examId).evaluated = r._count._all; });
+      inProgressByExam.forEach((r) => { ensure(r.examId).inProgress = r._count._all; });
+    }
+
     const now = new Date();
 
     const formattedExams = rawExams.map((exam: any) => {
       let evaluationStatus = "UNASSIGNED";
       const totalClassStudents = exam.class?._count?.students || exam._count?.examStudentMaps || 0;
-      const submissions = exam.examSubmissions || [];
-      const submittedSubmissions = submissions.filter((s: any) => s.status === 'SUBMITTED' || s.evaluatedAt !== null);
-      const submittedCount = submittedSubmissions.length;
-      const totalEnrolled = totalClassStudents > 0 ? totalClassStudents : (exam._count?.examStudentMaps || submissions.length);
+      const subStats = submissionStatsMap.get(exam.id) || { total: 0, submitted: 0, evaluated: 0, inProgress: 0 };
+      const submittedCount = subStats.submitted;
+      const totalEnrolled = totalClassStudents > 0 ? totalClassStudents : (exam._count?.examStudentMaps || subStats.total);
 
       if (exam.evaluationAssignments && exam.evaluationAssignments.length > 0) {
-        const totalSubmissions = submissions.length;
-        const evaluatedCount = submissions.filter((s: any) => s.evaluatedAt !== null).length;
-        const inProgressCount = submissions.filter((s: any) => s.evaluatedAt === null && s.evaluatorNotes).length;
+        const totalSubmissions = subStats.total;
+        const evaluatedCount = subStats.evaluated;
+        const inProgressCount = subStats.inProgress;
 
         if (evaluatedCount === totalSubmissions && totalSubmissions > 0) {
           evaluationStatus = "COMPLETED";
@@ -283,7 +322,7 @@ export async function GET(req: NextRequest) {
 
     const responsePayload = {
       exams: paginatedExams,
-      allExams: formattedExams,
+      ...(paginatedExams.length < formattedExams.length ? { allExams: formattedExams } : {}),
       totalPages: limit > 0 ? Math.ceil(totalCount / limit) : 1,
       currentPage: page,
       totalCount,

@@ -1,28 +1,8 @@
 // lib/db-optimized.ts
 import { PrismaClient } from '@prisma/client';
+import prismadb from './db';
 
-// This prevents multiple instances of Prisma Client in development
-declare global {
-    var prisma: PrismaClient | undefined;
-}
-
-// Enhanced Prisma Client with minimal logging for development
-const createPrismaClient = () => {
-    return new PrismaClient({
-        datasources: {
-            db: {
-                url: process.env.DATABASE_URL || 'postgresql://build:build@localhost:5432/builddb',
-            },
-        },
-        // Minimal logging - only errors and warnings
-        log: ['error', 'warn'],
-    });
-};
-
-// Create a singleton instance
-const prismadb = globalThis.prisma || createPrismaClient();
-
-// Add executeWithConnection extension
+// Add executeWithConnection extension on top of shared singleton
 const extendedPrisma = prismadb.$extends({
     model: {
         $allModels: {
@@ -37,7 +17,5 @@ const extendedPrisma = prismadb.$extends({
         }
     }
 });
-
-if (process.env.NODE_ENV !== 'production') globalThis.prisma = prismadb;
 
 export default extendedPrisma; 

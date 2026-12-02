@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { jwtVerify, SignJWT } from 'jose';
 import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
@@ -36,12 +37,25 @@ export async function verifyToken(token: string): Promise<JWTPayload | null> {
   }
 }
 
-// Short in-memory session cache (15 seconds) to deduplicate simultaneous requests
+// Short in-memory session cache (15 seconds) + in-flight deduplication to collapse bursts
 interface CachedSessionItem {
   result: any;
   expiresAt: number;
 }
+const MAX_SESSION_CACHE_SIZE = 500;
 const sessionMemoryCache = new Map<string, CachedSessionItem>();
+const inFlightValidations = new Map<string, Promise<any>>();
+
+function setCachedSession(token: string, result: any, ttlMs: number = 15000) {
+  if (sessionMemoryCache.size >= MAX_SESSION_CACHE_SIZE) {
+    const oldestKey = sessionMemoryCache.keys().next().value;
+    if (oldestKey) sessionMemoryCache.delete(oldestKey);
+  }
+  sessionMemoryCache.set(token, {
+    result,
+    expiresAt: Date.now() + ttlMs,
+  });
+}
 
 export function invalidateSessionCache(token?: string) {
   if (token) {
@@ -51,128 +65,134 @@ export function invalidateSessionCache(token?: string) {
   }
 }
 
-// Validate session status
+// Validate session status (deduplicated across concurrent calls for the same token)
 export async function validateSession(token: string) {
-  try {
-    const now = Date.now();
-    const cached = sessionMemoryCache.get(token);
-    if (cached && cached.expiresAt > now) {
-      return cached.result;
-    }
+  const now = Date.now();
+  const cached = sessionMemoryCache.get(token);
+  if (cached && cached.expiresAt > now) {
+    return cached.result;
+  }
 
-    const payload = await verifyToken(token);
-    if (!payload) {
-      sessionMemoryCache.delete(token);
-      return { status: 'invalid' };
-    }
+  const existingPromise = inFlightValidations.get(token);
+  if (existingPromise) {
+    return existingPromise;
+  }
 
-    // Defensive check for database query
-    let user: any;
+  const validationPromise = (async () => {
     try {
-      // Use a minimal select to avoid triggering errors for missing columns
-      user = await (prismadb.user as any).findUnique({
-        where: { id: payload.userId },
-        select: {
-          id: true,
-          name: true,
-          phone: true,
-          email: true,
-          role: true,
-          avatar: true,
-          isActive: true,
-          emailVerified: true,
-          isApproved: true,
-          activeSessionId: true,
-          lastSessionInfo: true,
-          createdAt: true,
-          updatedAt: true,
-          institute: { select: { id: true, name: true } },
-          studentProfile: {
-            select: {
-              id: true, classId: true, roll: true, registrationNo: true,
-              class: { select: { id: true, name: true, section: true } },
-            },
-          },
-          teacherProfile: {
-            select: { id: true, employeeId: true, department: true, subjects: true },
-          },
-        },
-      });
-    } catch (dbError: unknown) {
-      const errorMessage = dbError instanceof Error ? dbError.message : String(dbError);
-      console.warn('[AUTH] Session validation query failed. Likely missing schema fields.', errorMessage);
-      // Fallback: If the structured query fails, try a direct findUnique with no select
-      try {
-        user = await (prismadb.user as any).findUnique({ where: { id: payload.userId } });
-      } catch (_innerError) {
+      const payload = await verifyToken(token);
+      if (!payload) {
         sessionMemoryCache.delete(token);
         return { status: 'invalid' };
       }
+
+      // Defensive check for database query
+      let user: any;
+      try {
+        // Use a minimal select to avoid triggering errors for missing columns
+        user = await (prismadb.user as any).findUnique({
+          where: { id: payload.userId },
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            email: true,
+            role: true,
+            avatar: true,
+            isActive: true,
+            emailVerified: true,
+            isApproved: true,
+            activeSessionId: true,
+            lastSessionInfo: true,
+            createdAt: true,
+            updatedAt: true,
+            institute: { select: { id: true, name: true } },
+            studentProfile: {
+              select: {
+                id: true, classId: true, roll: true, registrationNo: true,
+                class: { select: { id: true, name: true, section: true } },
+              },
+            },
+            teacherProfile: {
+              select: { id: true, employeeId: true, department: true, subjects: true },
+            },
+          },
+        });
+      } catch (dbError: unknown) {
+        const errorMessage = dbError instanceof Error ? dbError.message : String(dbError);
+        console.warn('[AUTH] Session validation query failed. Likely missing schema fields.', errorMessage);
+        // Fallback: If the structured query fails, try a direct findUnique with no select
+        try {
+          user = await (prismadb.user as any).findUnique({ where: { id: payload.userId } });
+        } catch (_innerError) {
+          sessionMemoryCache.delete(token);
+          return { status: 'invalid' };
+        }
+      }
+
+      if (!user) {
+        sessionMemoryCache.delete(token);
+        return { status: 'invalid' };
+      }
+
+      // Safely check fields that might be missing in DB
+      const isEmailVerified = (user as any).emailVerified !== false;
+      const isApproved = (user as any).isApproved !== false;
+
+      const isPending = !isEmailVerified || !isApproved;
+      if (isPending) {
+        const pendingResult = {
+          status: 'pending',
+          user: { ...user } as any,
+          reason: !user.emailVerified ? 'email' : 'approval'
+        };
+        setCachedSession(token, pendingResult, 15000);
+        return pendingResult;
+      }
+
+      if (!user.isActive) {
+        sessionMemoryCache.delete(token);
+        return { status: 'invalid' };
+      }
+
+      // Single session validation
+      if ((user as any).activeSessionId && (user as any).activeSessionId !== payload.sid) {
+        console.warn('[AUTH] Session mismatch detected:', {
+          userId: user.id,
+          dbSid: (user as any).activeSessionId,
+          tokenSid: payload.sid,
+          reason: 'mismatch'
+        });
+        sessionMemoryCache.delete(token);
+        return {
+          status: 'mismatch',
+          user,
+          lastSessionInfo: (user as any).lastSessionInfo
+        };
+      }
+
+      const validResult = {
+        status: 'valid',
+        user: {
+          ...user,
+          role: user.role as JWTPayload['role'],
+        } as unknown
+      } as const;
+
+      // Cache valid session for 15 seconds to deduplicate bursts across simultaneous client queries
+      setCachedSession(token, validResult, 15000);
+
+      return validResult;
+    } catch (error) {
+      console.error('Error validating session:', error);
+      return { status: 'error' };
+    } finally {
+      inFlightValidations.delete(token);
     }
+  })();
 
-    if (!user) {
-      sessionMemoryCache.delete(token);
-      return { status: 'invalid' };
-    }
-
-    // Safely check fields that might be missing in DB
-    const isEmailVerified = (user as any).emailVerified !== false;
-    const isApproved = (user as any).isApproved !== false;
-
-    const isPending = !isEmailVerified || !isApproved;
-    if (isPending) {
-      const pendingResult = {
-        status: 'pending',
-        user: { ...user } as any,
-        reason: !user.emailVerified ? 'email' : 'approval'
-      };
-      sessionMemoryCache.set(token, {
-        result: pendingResult,
-        expiresAt: now + 15000 // 15 seconds
-      });
-      return pendingResult;
-    }
-
-    if (!user.isActive) {
-      sessionMemoryCache.delete(token);
-      return { status: 'invalid' };
-    }
-
-    // Single session validation
-    if ((user as any).activeSessionId && (user as any).activeSessionId !== payload.sid) {
-      console.warn('[AUTH] Session mismatch detected:', {
-        userId: user.id,
-        dbSid: (user as any).activeSessionId,
-        tokenSid: payload.sid,
-        reason: 'mismatch'
-      });
-      sessionMemoryCache.delete(token);
-      return {
-        status: 'mismatch',
-        user,
-        lastSessionInfo: (user as any).lastSessionInfo
-      };
-    }
-
-    const validResult = {
-      status: 'valid',
-      user: {
-        ...user,
-        role: user.role as JWTPayload['role'],
-      } as unknown
-    } as const;
-
-    // Cache valid session for 15 seconds to deduplicate bursts across simultaneous client queries
-    sessionMemoryCache.set(token, {
-      result: validResult,
-      expiresAt: now + 15000
-    });
-
-    return validResult;
-  } catch (error) {
-    console.error('Error validating session:', error);
-    return { status: 'error' };
-  }
+  inFlightValidations.set(token, validationPromise);
+  return validationPromise;
 }
 
 // Get user from token (for API routes - includes database query)
@@ -224,8 +244,8 @@ export async function getTokenFromRequest(req: NextRequest): Promise<{
   }
 }
 
-// Get current user (for server components)
-export async function getCurrentUser() {
+// Get current user (for server components - deduplicated per request via React cache)
+export const getCurrentUser = cache(async () => {
   try {
     const cookieStore = await cookies();
     const sessionToken = cookieStore.get('session-token')?.value;
@@ -239,7 +259,7 @@ export async function getCurrentUser() {
     console.error('Error getting current user:', error);
     return null;
   }
-}
+});
 
 // Set session token in cookies
 export async function setSessionToken(token: string) {

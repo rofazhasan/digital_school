@@ -213,6 +213,9 @@ function LoginContent() {
                         }
                     }
                     keysToRemove.forEach((k) => localStorage.removeItem(k));
+                    if (result.user?.id) {
+                        localStorage.setItem('ds_active_uid', result.user.id);
+                    }
                 } catch {}
 
                 window.location.href = redirectUrl;
@@ -224,9 +227,6 @@ function LoginContent() {
     };
 
     const onSubmit = (data: TLoginSchema) => executeLogin(data, false);
-
-
-    if (!mounted) return null;
 
     return (
         <div className="min-h-screen w-full flex bg-background">

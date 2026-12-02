@@ -28,9 +28,9 @@ const createPrismaClient = () => {
     return prisma;
 };
 
-// Create a singleton instance
+// Create a singleton instance (reuse across warm invocations in both dev and production serverless)
 const prismadb = globalThis.prisma || createPrismaClient();
-if (process.env.NODE_ENV !== 'production') globalThis.prisma = prismadb;
+globalThis.prisma = prismadb;
 
 // Enhanced database client with connection management
 export class DatabaseClient {

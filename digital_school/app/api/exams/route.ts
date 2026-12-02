@@ -115,6 +115,7 @@ export async function GET(request: NextRequest) {
 
   // Fetch exams with caching and pagination (SWR)
   const summary = url.searchParams.get('summary') === 'true';
+  const includeConfig = url.searchParams.get('includeConfig') === 'true';
   const maxLimit = summary ? 5000 : 2000;
   const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
   const limit = Math.min(maxLimit, Math.max(1, parseInt(url.searchParams.get('limit') || '1000', 10) || 1000));
@@ -129,7 +130,7 @@ export async function GET(request: NextRequest) {
   const sortBy = url.searchParams.get('sortBy') || 'date';
   const sortOrder = url.searchParams.get('sortOrder') || 'asc';
 
-  const cacheKey = `exams:all:${page}:${limit}:${summary}:${search}:${classId}:${typeFilter}:${subjectFilter}:${statusFilter}:${sortBy}:${sortOrder}`;
+  const cacheKey = `exams:all:${page}:${limit}:${summary}:${includeConfig}:${search}:${classId}:${typeFilter}:${subjectFilter}:${statusFilter}:${sortBy}:${sortOrder}`;
   const cached = DatabaseCache.getSWR(cacheKey);
 
   // If valid cache exists, return immediately (Edge will handle SWR)
@@ -191,9 +192,11 @@ export async function GET(request: NextRequest) {
             sqRequiredQuestions: true,
             objectiveTime: true,
             cqSqTime: true,
-            cqSubsections: true,
-            requiredOptionalCount: true,
-            subjectsConfig: true,
+            ...(includeConfig ? {
+              cqSubsections: true,
+              requiredOptionalCount: true,
+              subjectsConfig: true,
+            } : {}),
           });
         }
 

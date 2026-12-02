@@ -1,8 +1,21 @@
 import { NextResponse } from 'next/server';
 import prismadb from '@/lib/db';
 
+let cachedStats: { data: any; expiresAt: number } | null = null;
+const STATS_TTL_MS = 15000;
+
 export async function GET() {
   try {
+    const now = Date.now();
+    if (cachedStats && now < cachedStats.expiresAt) {
+      return NextResponse.json(cachedStats.data, {
+        headers: {
+          'Cache-Control': 'private, s-maxage=15, stale-while-revalidate=60',
+          'X-Cache': 'HIT',
+        },
+      });
+    }
+
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -40,7 +53,7 @@ export async function GET() {
     // Calculate AI usage
     const aiUsage = aiActivities._sum.tokenCost || 0;
 
-    return NextResponse.json({
+    const payload = {
       stats: {
         totalUsers,
         newUsers,
@@ -53,6 +66,15 @@ export async function GET() {
         results: totalResults,
         questions: totalQuestions,
       }
+    };
+
+    cachedStats = { data: payload, expiresAt: now + STATS_TTL_MS };
+
+    return NextResponse.json(payload, {
+      headers: {
+        'Cache-Control': 'private, s-maxage=15, stale-while-revalidate=60',
+        'X-Cache': 'MISS',
+      },
     });
   } catch (error) {
     console.error('Error fetching stats:', error);

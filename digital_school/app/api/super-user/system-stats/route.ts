@@ -19,15 +19,22 @@ export async function GET(request: NextRequest) {
         const oneHourAgo = subHours(now, 1);
         const last24Hours = subHours(now, 24);
 
-        // 1. Fetch Error Count (last 24h)
-        // We'll treat logs with certain action types or context as errors
-        // Since ActionType doesn't have ERROR, we check contextual details
-        const logs = await prismadb.log.findMany({
-            where: {
-                timestamp: { gte: last24Hours }
-            },
-            select: { context: true }
-        });
+        // 1. Fetch Error Count (last 24h, bounded sample + aggregate in parallel)
+        const [logs, aiActivities] = await Promise.all([
+            prismadb.log.findMany({
+                where: { timestamp: { gte: last24Hours } },
+                select: { context: true },
+                orderBy: { timestamp: 'desc' },
+                take: 500,
+            }),
+            prismadb.aIActivity.aggregate({
+                where: {
+                    createdAt: { gte: last24Hours },
+                    responseTime: { not: null }
+                },
+                _avg: { responseTime: true }
+            }),
+        ]);
 
         const totalLogs = logs.length;
         const errorLogs = logs.filter(log => {
@@ -36,15 +43,6 @@ export async function GET(request: NextRequest) {
         }).length;
 
         const errorRate = totalLogs > 0 ? (errorLogs / totalLogs) * 100 : 0;
-
-        // 2. Latency Metrics (Simulated based on AI Activity response times if available)
-        const aiActivities = await prismadb.aIActivity.aggregate({
-            where: {
-                createdAt: { gte: last24Hours },
-                responseTime: { not: null }
-            },
-            _avg: { responseTime: true }
-        });
 
         // 3. System Health Stats
         const stats = {

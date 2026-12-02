@@ -2,14 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import React, { useState, useEffect, Suspense, useMemo, useRef, useCallback, RefObject } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Points, PointMaterial } from "@react-three/drei";
+import dynamic from "next/dynamic";
 import { motion, AnimatePresence } from "framer-motion";
 // import Latex from "react-latex"; // Replaced by MathJax
 import "katex/dist/katex.min.css";
-import { WebGLContextManager } from "@/components/ui/webgl-context-manager";
-import { WebGLFallback, useWebGLSupport } from "@/components/ui/webgl-fallback";
-import { WebGLErrorBoundary } from "@/components/ui/webgl-error-boundary";
+
+const QuestionBankBackground = dynamic(
+  () => import("@/components/question-bank/QuestionBankBackground"),
+  { ssr: false }
+);
 
 // --- Shadcn UI & Icons ---
 import { Button } from "@/components/ui/button";
@@ -168,65 +169,7 @@ type GeneratedQuestion = {
 // declare module 'react-latex';
 
 // --- Reusable Components ---
-const ThreeJSBackground: React.FC = () => {
-  const ref = useRef<any>(null);
-  const [contextLost, setContextLost] = useState(false);
-
-  const [sphere] = useState<Float32Array>(() => {
-    // Further reduce particle count to minimize WebGL context loss
-    const positions = new Float32Array(1000 * 3); // Reduced from 1500 to 1000
-    for (let i = 0; i < 1000; i++) {
-      const r = 4.5 + Math.random() * 2;
-      const t = Math.random() * Math.PI;
-      const p = Math.random() * Math.PI * 2;
-      positions[i * 3] = r * Math.sin(t) * Math.cos(p);
-      positions[i * 3 + 1] = r * Math.sin(t) * Math.sin(p);
-      positions[i * 3 + 2] = r * Math.cos(t);
-    }
-    return positions;
-  });
-
-  useFrame((_, delta) => {
-    if (ref.current && !contextLost) {
-      // Reduce rotation speed to improve performance
-      ref.current.rotation.x -= delta / 40; // Reduced speed
-      ref.current.rotation.y -= delta / 50; // Reduced speed
-    }
-  });
-
-  return (
-    <>
-      <WebGLContextManager
-        id="question-bank-background"
-        onContextLost={() => {
-          console.log('Question bank background context lost');
-          setContextLost(true);
-        }}
-        onContextRestored={() => {
-          console.log('Question bank background context restored');
-          setContextLost(false);
-        }}
-      />
-      {!contextLost && (
-        <Points
-          ref={ref}
-          positions={sphere}
-          stride={3}
-          frustumCulled={false}
-        >
-          <PointMaterial
-            transparent
-            color="#4A5568"
-            size={0.015} // Reduced size
-            sizeAttenuation={true}
-            depthWrite={false}
-            alphaTest={0.1}
-          />
-        </Points>
-      )}
-    </>
-  );
-};
+// ThreeJSBackground moved to dynamically-loaded QuestionBankBackground component
 
 const MathToolbar = ({ onInsert }: { onInsert: (text: string) => void }) => {
   const [geoDialogOpen, setGeoDialogOpen] = useState(false);
@@ -538,9 +481,7 @@ export default function QuestionBankPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
   const [isCreateBankDialogOpen, setIsCreateBankDialogOpen] = useState(false);
-  const [webglContextLost, setWebglContextLost] = useState(false);
   const { toast } = useToast();
-  const webglSupported = useWebGLSupport();
 
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [searchTerm, setSearchTerm] = useState("");
@@ -1186,67 +1127,7 @@ export default function QuestionBankPage() {
   return (
     <MathJaxContext config={mathJaxConfig}>
       <div className="relative min-h-screen w-full bg-gray-50 dark:bg-gray-900 p-4 md:p-8 overflow-hidden">
-        <div className="absolute inset-0 z-0">
-          <WebGLErrorBoundary>
-            <WebGLFallback webglSupported={webglSupported}>
-              <Suspense fallback={
-                <div className="w-full h-full bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800" />
-              }>
-                <Canvas
-                  camera={{ position: [0, 0, 5] }}
-                  frameloop="demand"
-                  dpr={[1, 1.5]}
-                  gl={{
-                    powerPreference: "high-performance",
-                    antialias: true,
-                    alpha: false,
-                    stencil: false,
-                    depth: true
-                  }}
-                  onCreated={({ gl }) => {
-                    gl.setClearColor(0x000000, 0);
-                    // No need to set pixel ratio manually, dpr prop handles it
-
-                    // Handle WebGL context loss
-                    const canvas = gl.domElement;
-                    canvas.addEventListener('webglcontextlost', (event: Event) => {
-                      event.preventDefault();
-                      console.warn('WebGL context lost in question bank');
-                      setWebglContextLost(true);
-                      toast({
-                        title: "Graphics Issue",
-                        description: "Enhanced graphics temporarily unavailable. The page will continue to work normally.",
-                        variant: "default"
-                      });
-                    });
-
-                    canvas.addEventListener('webglcontextrestored', () => {
-                      console.log('WebGL context restored in question bank');
-                      setWebglContextLost(false);
-                      toast({
-                        title: "Graphics Restored",
-                        description: "Enhanced graphics are back online.",
-                        variant: "default"
-                      });
-                    });
-                  }}
-                >
-                  <ThreeJSBackground />
-                </Canvas>
-              </Suspense>
-            </WebGLFallback>
-          </WebGLErrorBoundary>
-          {webglContextLost && (
-            <div className="absolute top-4 right-4 z-20">
-              <div className="bg-yellow-100 dark:bg-yellow-900/20 border border-yellow-300 dark:border-yellow-700 rounded-lg px-3 py-2 text-sm text-yellow-800 dark:text-yellow-200">
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></div>
-                  <span>Graphics temporarily unavailable</span>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+        <QuestionBankBackground />
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="relative z-10">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 mb-8">
             <div>

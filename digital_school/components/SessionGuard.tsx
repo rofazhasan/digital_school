@@ -2,11 +2,12 @@
 
 import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
-import { io, Socket } from 'socket.io-client';
 
 export default function SessionGuard() {
     const pathname = usePathname();
     const isShowingModal = useRef(false);
+    const lastCheckedAt = useRef(0);
+    const inFlight = useRef(false);
 
     // Don't run on public pages
     const isPublicPage = ['/', '/login', '/signup', '/setup', '/maintenance', '/forgot-password', '/reset-password'].includes(pathname);
@@ -36,10 +37,16 @@ export default function SessionGuard() {
         }
     };
 
-    const checkSession = async () => {
+    const checkSession = async (force = false) => {
+        const now = Date.now();
+        if (inFlight.current) return;
+        if (!force && now - lastCheckedAt.current < 30000) return;
+
+        inFlight.current = true;
         try {
             const res = await fetch('/api/auth/session', { cache: 'no-store' });
             const data = await res.json();
+            lastCheckedAt.current = Date.now();
 
             if (!res.ok || data.status === 'mismatched') {
                 if (data.status === 'mismatched') {
@@ -50,47 +57,39 @@ export default function SessionGuard() {
             }
         } catch (error) {
             console.error('[SessionGuard] Polling failed:', error);
+        } finally {
+            inFlight.current = false;
         }
     };
 
     useEffect(() => {
         if (isPublicPage || isShowingModal.current) return;
 
-        const activeSocket: Socket | null = null;
-        let pollInterval: NodeJS.Timeout | null = null;
-
         const handleVisibilityChange = () => {
             if (!document.hidden && !isShowingModal.current) {
-                checkSession().catch(() => {});
+                if (Date.now() - lastCheckedAt.current >= 15000) {
+                    checkSession(true).catch(() => {});
+                }
             }
         };
 
-        const initializeSession = async () => {
-            try {
-                // Initial check
-                await checkSession().catch(() => {});
-                if (isShowingModal.current) return;
+        // Defer slightly on initial mount so critical page/dashboard requests go first
+        const initialTimer = setTimeout(() => {
+            checkSession(false).catch(() => {});
+        }, 250);
 
-                // Listen for tab focus/visibility to check immediately upon return
-                document.addEventListener('visibilitychange', handleVisibilityChange);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
 
-                // Setup gentle polling: every 2 minutes only while tab is actively focused
-                pollInterval = setInterval(() => {
-                    if (!document.hidden && !isShowingModal.current) {
-                        checkSession().catch(() => {});
-                    }
-                }, 120000);
-
-            } catch (error) {
-                console.error('[SessionGuard] Initialization failed:', error);
+        const pollInterval = setInterval(() => {
+            if (!document.hidden && !isShowingModal.current) {
+                checkSession(true).catch(() => {});
             }
-        };
-
-        initializeSession().catch(() => {});
+        }, 120000);
 
         return () => {
+            clearTimeout(initialTimer);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
-            if (pollInterval) clearInterval(pollInterval);
+            clearInterval(pollInterval);
         };
     }, [pathname, isPublicPage]);
 

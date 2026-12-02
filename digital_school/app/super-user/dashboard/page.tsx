@@ -396,8 +396,9 @@ export default function SuperUserDashboardPage() {
       .then(data => Array.isArray(data) && setAiUsageData(data))
       .catch(console.error);
 
-    // System Stats fetching
+    // System Stats fetching (skip when tab is hidden)
     const fetchSystemStats = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       fetch('/api/super-user/system-stats')
         .then(res => res.json())
         .then(data => setSystemStats(data))
@@ -405,7 +406,7 @@ export default function SuperUserDashboardPage() {
     };
 
     fetchSystemStats();
-    const interval = setInterval(fetchSystemStats, 30000);
+    const interval = setInterval(fetchSystemStats, 60000);
 
     return () => clearInterval(interval);
   }, [router]);

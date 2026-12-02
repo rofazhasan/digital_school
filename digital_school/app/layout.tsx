@@ -27,6 +27,7 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: '--font-jetbrains-mono',
   display: 'swap',
+  preload: false,
 });
 
 const tiroBangla = Tiro_Bangla({
@@ -34,6 +35,7 @@ const tiroBangla = Tiro_Bangla({
   subsets: ['bengali'],
   variable: '--font-tiro-bangla',
   display: 'swap',
+  preload: false,
 });
 
 const hindSiliguri = Hind_Siliguri({
@@ -114,22 +116,7 @@ export const viewport: Viewport = {
 import { ThemeProvider } from "@/components/theme-provider";
 import MobileEnhancements from "@/components/MobileEnhancements";
 import MobileNavigationControls from "@/components/MobileNavigationControls";
-
-import { MathJaxContext } from "better-react-mathjax";
-
-const mathJaxConfig = {
-  loader: { 
-    load: ["input/tex", "output/chtml", "output/svg", "[tex]/mhchem"] 
-  },
-  tex: {
-    inlineMath: [['$', '$'], ['\\(', '\\)']],
-    displayMath: [['$$', '$$'], ['\\[', '\\]']],
-    packages: { '[+]': ['mhchem', 'ams', 'base', 'extpfeil'] }
-  },
-  options: {
-    enableEnrichment: false,
-  },
-};
+import { LazyMathJaxProvider } from "@/components/LazyMathJaxProvider";
 
 export default function RootLayout({
   children,
@@ -138,16 +125,6 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <link rel="stylesheet" type="text/css" href="https://tikzjax.com/v1/fonts.css" />
-        <link 
-          rel="stylesheet" 
-          href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" 
-          integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" 
-          crossOrigin="anonymous"
-        />
-        <script src="https://tikzjax.com/v1/tikzjax.js" async></script>
-      </head>
       <body suppressHydrationWarning className={`${inter.variable} ${outfit.variable} ${jetbrainsMono.variable} ${tiroBangla.variable} ${hindSiliguri.variable} ${balooDa2.variable} font-sans antialiased overflow-x-hidden min-h-screen flex flex-col bg-background text-foreground`}>
         <ThemeProvider
           attribute="class"
@@ -156,7 +133,7 @@ export default function RootLayout({
           storageKey="ds-theme-preference"
           disableTransitionOnChange
         >
-          <MathJaxContext version={3} config={mathJaxConfig}>
+          <LazyMathJaxProvider>
             <ErrorBoundary>
               <NavigationWrapper>
                 <MobileEnhancements />
@@ -171,7 +148,7 @@ export default function RootLayout({
                 </MaintenanceGuard>
               </NavigationWrapper>
             </ErrorBoundary>
-          </MathJaxContext>
+          </LazyMathJaxProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -9,8 +9,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Upload, UserPlus, Edit, Trash2, Users, Shield, Loader2, CheckCircle, XCircle, LayoutDashboard, MoreHorizontal, Mail, Phone, Eye, EyeOff, School, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import Papa from 'papaparse';
-import * as XLSX from 'xlsx';
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
@@ -443,12 +441,14 @@ export default function AdminUsersPage() {
         reader.onload = async (e) => {
             try {
                 if (file.name.endsWith('.csv')) {
+                    const Papa = (await import('papaparse')).default;
                     Papa.parse(e.target?.result as string, {
                         header: true,
                         skipEmptyLines: true,
                         complete: (results) => processData(results.data)
                     });
                 } else if (file.name.match(/\.(xlsx|xls)$/)) {
+                    const XLSX = await import('xlsx');
                     const data = new Uint8Array(e.target?.result as ArrayBuffer);
                     const workbook = XLSX.read(data, { type: 'array' });
                     const sheetName = workbook.SheetNames[0];

@@ -1,43 +1,25 @@
-import { PrismaClient } from '@prisma/client';
+import prismadb from './db';
 
-let prismadb: PrismaClient;
-
-// This prevents multiple instances of Prisma Client in development
-declare global {
-  var prisma: PrismaClient | undefined;
-}
-
-const prismaClientOptions = {
-  datasources: {
-    db: {
-      url: process.env.DATABASE_URL || 'postgresql://build:build@localhost:5432/builddb',
-    },
-  },
-};
-
-if (process.env.NODE_ENV !== 'production') {
-  globalThis.prisma = globalThis.prisma || new PrismaClient(prismaClientOptions);
-  prismadb = globalThis.prisma;
-} else {
-  prismadb = new PrismaClient(prismaClientOptions);
-}
+let hasConnected = false;
 
 /**
- * Get database client with better error handling
+ * Get shared database client singleton with environment validation
  */
 export async function getDatabaseClient() {
   try {
-    // Check if DATABASE_URL is set
     if (!process.env.DATABASE_URL) {
       throw new Error('DATABASE_URL environment variable is not set');
     }
 
-    await prismadb.$connect();
+    if (!hasConnected) {
+      await prismadb.$connect();
+      hasConnected = true;
+    }
     return prismadb;
   } catch (error) {
+    hasConnected = false;
     console.error('❌ Database connection failed:', error);
 
-    // Provide more specific error messages
     if (error instanceof Error) {
       if (error.message.includes('DATABASE_URL')) {
         throw new Error('Database URL not configured. Please set DATABASE_URL environment variable.');

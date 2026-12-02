@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { getTokenFromRequest } from '@/lib/auth';
 
+let cachedSettingsPayload: { data: any; expiresAt: number } | null = null;
+const SETTINGS_CACHE_TTL_MS = 60 * 1000; // 60 seconds
+
 export async function PATCH(request: NextRequest) {
     try {
         const token = await getTokenFromRequest(request);
@@ -94,6 +97,8 @@ export async function PATCH(request: NextRequest) {
             });
         }
 
+        cachedSettingsPayload = null;
+
         return NextResponse.json({
             success: true,
             settings
@@ -105,26 +110,27 @@ export async function PATCH(request: NextRequest) {
     }
 }
 
-export async function GET(request: NextRequest) {
+export async function GET() {
     try {
-        // Authenticated users can read settings
-        const token = await getTokenFromRequest(request);
-        if (!token) {
-            // Allow unauthenticated for some public data? Maybe, but sticking to logic.
-            // Actually, layout might need it. Let's allowing public read for basic branding? 
-            // Middleware blocks /api/settings for public.
-            // For now, assume auth.
+        const now = Date.now();
+        if (cachedSettingsPayload && now < cachedSettingsPayload.expiresAt) {
+            return NextResponse.json(cachedSettingsPayload.data, {
+                headers: {
+                    'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+                    'X-Cache': 'HIT',
+                },
+            });
         }
 
         const settings = await db.settings.findFirst({
             include: { institute: true }
         });
 
+        let payload: any;
         if (!settings) {
-            // Fallback: If no settings record, fetch directly from Institute
             const institute = await db.institute.findFirst();
             if (institute) {
-                return NextResponse.json({
+                payload = {
                     maintenanceMode: false,
                     instituteName: institute.name,
                     address: institute.address,
@@ -134,23 +140,32 @@ export async function GET(request: NextRequest) {
                     logoUrl: institute.logoUrl,
                     signatureUrl: institute.signatureUrl,
                     colorTheme: institute.colorTheme
-                });
+                };
+            } else {
+                payload = { maintenanceMode: false, instituteName: "Digital School" };
             }
-            return NextResponse.json({ maintenanceMode: false, instituteName: "Digital School" });
+        } else {
+            const contactInfo = settings.contactInfo as any || {};
+            payload = {
+                maintenanceMode: settings.maintenanceMode,
+                instituteName: settings.institute?.name || settings.instituteName || "Digital School",
+                address: settings.institute?.address || contactInfo.address,
+                phone: settings.institute?.phone || contactInfo.phone,
+                email: settings.institute?.email || contactInfo.email,
+                website: settings.institute?.website || contactInfo.website,
+                logoUrl: settings.institute?.logoUrl || settings.logoUrl || "/logo.png",
+                signatureUrl: settings.institute?.signatureUrl || settings.signatureUrl,
+                colorTheme: settings.institute?.colorTheme || settings.colorTheme
+            };
         }
 
-        const contactInfo = settings.contactInfo as any || {};
+        cachedSettingsPayload = { data: payload, expiresAt: now + SETTINGS_CACHE_TTL_MS };
 
-        return NextResponse.json({
-            maintenanceMode: settings.maintenanceMode,
-            instituteName: settings.institute?.name || settings.instituteName || "Digital School",
-            address: settings.institute?.address || contactInfo.address,
-            phone: settings.institute?.phone || contactInfo.phone,
-            email: settings.institute?.email || contactInfo.email,
-            website: settings.institute?.website || contactInfo.website,
-            logoUrl: settings.institute?.logoUrl || settings.logoUrl || "/logo.png",
-            signatureUrl: settings.institute?.signatureUrl || settings.signatureUrl,
-            colorTheme: settings.institute?.colorTheme || settings.colorTheme
+        return NextResponse.json(payload, {
+            headers: {
+                'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+                'X-Cache': 'MISS',
+            },
         });
 
     } catch (error) {
